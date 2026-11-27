@@ -1,0 +1,134 @@
+sys
+sysname SPINE2
+#
+device board 17 board-type CE-MPUB
+device board 1 board-type CE-LPUE
+#
+ip vpn-instance __MGMT_VPN__
+ ipv4-family
+#
+aaa
+ undo local-user policy security-enhance
+ local-user admin password irreversible-cipher $1c$,AJI'*$u"($Hq"_KqwiZ0ujutE+`=33V'Y1YmT.)P>T/L$E=;%Y$
+ local-user admin service-type ftp terminal telnet ssh
+ local-user admin level 3
+ #
+ authentication-scheme default
+ #
+ authentication-scheme default_admin
+  authentication-mode local hwtacacs
+ #
+ authorization-scheme default
+ #
+ authorization-scheme default_admin
+  authorization-mode local hwtacacs
+ #
+ accounting-scheme default
+ #
+ domain default
+ #
+ domain default_admin
+#
+interface MEth0/0/0
+ undo shutdown
+ ip binding vpn-instance __MGMT_VPN__
+ ip address 10.0.0.15 255.255.255.0
+#
+evpn-overlay enable
+#
+int lo0
+ip add 2.2.2.2 32
+#
+int g1/0/0
+undo portswitch
+ip add 10.0.1.1 30
+undo shutdown
+#
+int g1/0/1
+undo portswitch
+ip add 10.0.1.5 30
+undo shutdown
+#
+int g1/0/2
+undo portswitch
+ip add 10.0.1.9 30
+undo shutdown
+#
+int g1/0/3
+undo portswitch
+ip add 10.0.1.13 30
+undo shutdown
+#
+ospf 1 router-id 2.2.2.2
+area 0
+#
+int lo0
+ospf enable 1 area 0
+ospf network p2p
+#
+int g1/0/0
+ospf enable 1 area 0
+ospf network p2p
+#
+int g1/0/1
+ospf enable 1 area 0
+ospf network p2p
+#
+int g1/0/2
+ospf enable 1 area 0
+ospf network p2p
+#
+int g1/0/3
+ospf enable 1 area 0
+ospf network p2p
+#
+bgp 65000
+undo default ipv4-unicast
+peer 1.0.0.1 as-number 65000
+peer 1.0.0.1 connect-interface lo0
+peer 1.0.0.2 as-number 65000
+peer 1.0.0.2 connect-interface lo0
+peer 1.0.0.3 as-number 65000
+peer 1.0.0.3 connect-interface lo0
+peer 1.0.0.4 as-number 65000
+peer 1.0.0.4 connect-interface lo0
+l2vpn-family evpn
+ undo policy vpn-target
+ peer 1.0.0.1 enable
+ y
+ peer 1.0.0.1 reflect-client
+ peer 1.0.0.1 advertise-community
+ peer 1.0.0.2 enable
+ y
+ peer 1.0.0.2 reflect-client
+ peer 1.0.0.2 advertise-community
+ peer 1.0.0.3 enable
+ y
+ peer 1.0.0.3 reflect-client
+ peer 1.0.0.3 advertise-community
+ peer 1.0.0.4 enable
+ y
+ peer 1.0.0.4 reflect-client
+ peer 1.0.0.4 advertise-community
+#
+ip route-static vpn-instance __MGMT_VPN__ 0.0.0.0 0.0.0.0 10.0.0.2
+#
+stelnet server enable
+scp server enable
+sftp ipv4 server enable
+sftp server default-directory cfcard:/
+ssh authorization-type default aaa
+#
+ssh server cipher aes256_gcm aes128_gcm aes256_ctr aes192_ctr aes128_ctr aes256_cbc aes128_cbc 3des_cbc
+#
+ssh server dh-exchange min-len 1024
+#
+ssh client cipher aes256_gcm aes128_gcm aes256_ctr aes192_ctr aes128_ctr aes256_cbc aes128_cbc 3des_cbc
+#
+user-interface con 0
+#
+user-interface vty 0 4
+ authentication-mode aaa
+#
+vm-manager
+#

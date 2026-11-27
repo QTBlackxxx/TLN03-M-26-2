@@ -1,0 +1,188 @@
+###############################################################################
+# Laboratorio Datacenter Spine-Leaf - Huawei CE12800 (VRP) + hosts Linux
+#
+# Diseño de referencia:
+#   Underlay : eBGP (RFC 7938) - 1 AS por leaf, AS común en spines
+#   Overlay  : BGP EVPN (iBGP/eBGP multihop desde loopbacks) + VXLAN
+#   Servicios: L2VNI (VLAN <-> VNI) y L3VNI (VRF tenant con symmetric IRB)
+#
+# Topología:
+#
+#              spine1 (AS 65000)        spine2 (AS 65000)
+#               |  |  |  |              |  |  |  |
+#      +--------+  |  |  +-----+ +------+  |  |  +--------+
+#      |           |  +-----+  | |  +------+  |           |
+#   leaf1       leaf2     leaf3  leaf4 (cada leaf conectada a ambos spines)
+#   65001       65002     65003  65004
+#     |           |         |      |
+#   srv1        srv2      srv3   srv4
+#  VLAN10      VLAN10    VLAN20 VLAN20
+#
+# Plan de direccionamiento (sugerido):
+#   Loopback0 (router-id / VTEP) : 10.0.0.<id>/32
+#       spine1=10.0.0.1  spine2=10.0.0.2
+#       leaf1 =10.0.0.11 leaf2 =10.0.0.12 leaf3=10.0.0.13 leaf4=10.0.0.14
+#   Enlaces P2P underlay         : 10.1.<spine>.<leaf*2>/31 (ej. spine1-leaf1 = 10.1.1.0/31)
+#   VLAN 10 / VNI 10010          : 192.168.10.0/24  GW anycast 192.168.10.1
+#   VLAN 20 / VNI 10020          : 192.168.20.0/24  GW anycast 192.168.20.1
+#   VRF TENANT-A / L3VNI 50001   : enrutamiento inter-VLAN simétrico
+#   Mgmt                         : 172.20.20.0/24
+#
+# Despliegue:
+#   sudo containerlab deploy -t dc-ce12800.clab.yml
+#   sudo containerlab inspect -t dc-ce12800.clab.yml
+#   ssh admin@clab-dc-ce12800-leaf1
+#   sudo containerlab destroy -t dc-ce12800.clab.yml --cleanup
+#
+# NOTA: la imagen CE12800 debe construirse previamente con vrnetlab
+#       (no es pública por licenciamiento de Huawei). Ajusta el tag de
+#       la imagen y verifica el mapeo ethX -> 10GE1/0/X según tu build.
+###############################################################################
+
+name: dc-ce12800
+
+mgmt:
+  network: mgmt-dc
+  ipv4-subnet: 172.20.20.0/24
+
+topology:
+
+  defaults:
+    kind: huawei_vrp
+    enforce-startup-config: true
+
+  kinds:
+    huawei_vrp:
+      image: vrnetlab/huawei_vrp:ce12800-V200R005C10SPC607B60
+      #env:
+        # Descomenta si tu build de vrnetlab lo soporta
+        # CLAB_HUAWEI_PLATFORM: ce12800
+        #QEMU_MEMORY: "6144"
+        #QEMU_SMP: "2"
+
+    linux:
+      image: alpine:latest
+
+  nodes:
+    # ------------------------------ SPINES ---------------------------------
+    spine1:
+      mgmt-ipv4: 172.20.20.11
+      group: spine
+      labels:
+        role: spine
+        asn: "65000"
+        loopback: 10.0.0.1
+      startup-config: ./configs-ce12800/SPINE1.txt
+
+    spine2:
+      mgmt-ipv4: 172.20.20.12
+      group: spine
+      labels:
+        role: spine
+        asn: "65000"
+        loopback: 10.0.0.2
+      startup-config: ./configs-ce12800/SPINE2.txt
+
+    # ------------------------------ LEAFS ----------------------------------
+    leaf1:
+      mgmt-ipv4: 172.20.20.21
+      group: leaf
+      labels:
+        role: leaf
+        asn: "65001"
+        loopback: 10.0.0.11
+      startup-config: ./configs-ce12800/LEAF1.txt
+
+    leaf2:
+      mgmt-ipv4: 172.20.20.22
+      group: leaf
+      labels:
+        role: leaf
+        asn: "65002"
+        loopback: 10.0.0.12
+      startup-config: ./configs-ce12800/LEAF2.txt
+
+    leaf3:
+      mgmt-ipv4: 172.20.20.23
+      group: leaf
+      labels:
+        role: leaf
+        asn: "65003"
+        loopback: 10.0.0.13
+      startup-config: ./configs-ce12800/LEAF3.txt
+
+    leaf4:
+      mgmt-ipv4: 172.20.20.24
+      group: leaf
+      labels:
+        role: leaf
+        asn: "65004"
+        loopback: 10.0.0.14
+      startup-config: ./configs-ce12800/LEAF4.txt
+
+    # --------------------------- SERVIDORES LINUX --------------------------
+    # srv1 y srv2: mismo segmento L2 (VLAN10 / VNI 10010) en distintas leafs
+    # srv3 y srv4: mismo segmento L2 (VLAN20 / VNI 10020) en distintas leafs
+    # Comunicación srv1 <-> srv3 = enrutamiento inter-VNI vía L3VNI
+    srv1:
+      kind: linux
+      mgmt-ipv4: 172.20.20.31
+      group: server
+      exec:
+        - ip addr replace 192.168.10.11/24 dev eth1
+        - ip link set eth1 up
+        - ip route replace 192.168.20.0/24 via 192.168.10.1
+      labels:
+        vlan: "10"
+
+    srv2:
+      kind: linux
+      mgmt-ipv4: 172.20.20.32
+      group: server
+      exec:
+        - ip addr replace 192.168.10.12/24 dev eth1
+        - ip link set eth1 up
+        - ip route replace 192.168.20.0/24 via 192.168.10.1
+      labels:
+        vlan: "10"
+
+    srv3:
+      kind: linux
+      mgmt-ipv4: 172.20.20.33
+      group: server
+      exec:
+        - ip addr replace 192.168.20.13/24 dev eth1
+        - ip link set eth1 up
+        - ip route replace 192.168.10.0/24 via 192.168.20.1
+      labels:
+        vlan: "20"
+
+    srv4:
+      kind: linux
+      mgmt-ipv4: 172.20.20.34
+      group: server
+      exec:
+        - ip addr replace 192.168.20.14/24 dev eth1
+        - ip link set eth1 up
+        - ip route replace 192.168.10.0/24 via 192.168.20.1
+      labels:
+        vlan: "20"
+
+  links:
+    # ---------------- Underlay: spine1 <-> leafs (eth1..eth4) --------------
+    - endpoints: ["spine1:eth1", "leaf1:eth1"]   # 10.1.1.0/31
+    - endpoints: ["spine1:eth2", "leaf2:eth1"]   # 10.1.1.2/31
+    - endpoints: ["spine1:eth3", "leaf3:eth1"]   # 10.1.1.4/31
+    - endpoints: ["spine1:eth4", "leaf4:eth1"]   # 10.1.1.6/31
+
+    # ---------------- Underlay: spine2 <-> leafs (eth1..eth4) --------------
+    - endpoints: ["spine2:eth1", "leaf1:eth2"]   # 10.1.2.0/31
+    - endpoints: ["spine2:eth2", "leaf2:eth2"]   # 10.1.2.2/31
+    - endpoints: ["spine2:eth3", "leaf3:eth2"]   # 10.1.2.4/31
+    - endpoints: ["spine2:eth4", "leaf4:eth2"]   # 10.1.2.6/31
+
+    # ---------------- Acceso: servidores <-> leafs (puerto de acceso) ------
+    - endpoints: ["leaf1:eth3", "srv1:eth1"]     # VLAN 10
+    - endpoints: ["leaf2:eth3", "srv2:eth1"]     # VLAN 10
+    - endpoints: ["leaf3:eth3", "srv3:eth1"]     # VLAN 20
+    - endpoints: ["leaf4:eth3", "srv4:eth1"]     # VLAN 20

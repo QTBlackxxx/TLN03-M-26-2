@@ -1,0 +1,122 @@
+sys
+sysname LEAF1
+#
+device board 17 board-type CE-MPUB
+device board 1 board-type CE-LPUE
+#
+ip vpn-instance __MGMT_VPN__
+ ipv4-family
+#
+aaa
+ undo local-user policy security-enhance
+ local-user admin password irreversible-cipher {$1c${UCuRJ32s@$EN\xE#u:'H=x;mF85=cX$#AgHP+g68]&HMI/=HJT$}
+ local-user admin service-type ftp terminal telnet ssh
+ local-user admin level 3
+ #
+ authentication-scheme default
+ #
+ authentication-scheme default_admin
+  authentication-mode local hwtacacs
+ #
+ authorization-scheme default
+ #
+ authorization-scheme default_admin
+  authorization-mode local hwtacacs
+ #
+ accounting-scheme default
+ #
+ domain default
+ #
+ domain default_admin
+#
+interface MEth0/0/0
+ undo shutdown
+ ip binding vpn-instance __MGMT_VPN__
+ ip address 10.0.0.15 255.255.255.0
+#
+evpn-overlay enable
+#
+bridge-domain 10
+ vxlan vni 10010
+ evpn
+  route-distinguisher 65000:10
+  vpn-target 65000:10 export-extcommunity
+  vpn-target 65000:10 import-extcommunit
+#
+int lo0
+ip add 1.0.0.1 32
+#
+int g1/0/0
+undo portswitch
+ip add 10.0.0.2 30
+undo shutdown
+#
+int g1/0/1
+undo portswitch
+ip add 10.0.1.2 30
+undo shutdown
+#
+ospf 1 router-id 1.0.0.1
+area 0
+#
+int lo0
+ospf enable 1 area 0
+ospf network p2p
+#
+int g1/0/0
+ospf enable 1 area 0
+ospf network p2p
+#
+int g1/0/1
+ospf enable 1 area 0
+ospf network p2p
+#
+interface GE1/0/2
+ undo shutdown  
+ port default vlan 10
+#               
+interface GE1/0/2.10 mode l2
+ encapsulation untag
+ bridge-domain 10
+#
+interface Nve1
+ source 1.0.0.1
+ vni 10010 head-end peer-list protocol bgp
+#
+bgp 65000
+undo default ipv4-unicast
+peer 1.1.1.1 as-number 65000
+peer 1.1.1.1 connect-interface lo0
+peer 2.2.2.2 as-number 65000
+peer 2.2.2.2 connect-interface lo0
+
+l2vpn-family evpn
+ undo policy vpn-target
+ peer 1.1.1.1 enable
+ y
+ peer 1.1.1.1 advertise-community
+ peer 2.2.2.2 enable
+ y
+ peer 2.2.2.2 advertise-community
+#
+ip route-static vpn-instance __MGMT_VPN__ 0.0.0.0 0.0.0.0 10.0.0.2
+#
+stelnet server enable
+scp server enable
+sftp ipv4 server enable
+sftp server default-directory cfcard:/
+ssh authorization-type default aaa
+#
+ssh server cipher aes256_gcm aes128_gcm aes256_ctr aes192_ctr aes128_ctr aes256_cbc aes128_cbc 3des_cbc
+#
+ssh server dh-exchange min-len 1024
+#
+ssh client cipher aes256_gcm aes128_gcm aes256_ctr aes192_ctr aes128_ctr aes256_cbc aes128_cbc 3des_cbc
+#
+user-interface con 0
+#
+user-interface vty 0 4
+ authentication-mode aaa
+#
+vm-manager
+#
